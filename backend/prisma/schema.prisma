@@ -1,0 +1,246 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  DEVELOPER
+}
+
+enum AuthProvider {
+  google
+  github
+  email
+}
+
+enum InstalledAgentStatus {
+  installed
+  active
+  paused
+}
+
+model User {
+  id             String        @id @default(uuid())
+  email          String        @unique
+  name           String?
+  role           UserRole?
+  authProvider   AuthProvider
+  providerUserId String?
+
+  createdAt      DateTime      @default(now())
+  lastLogin      DateTime?
+
+  sessions        Session[]
+  createdAgents   AgentCatalog[]
+  installedAgents InstalledAgent[]
+  integrations    UserIntegration[]
+
+  @@index([authProvider, providerUserId])
+}
+
+model AgentCatalog {
+  id                   String   @id @default(uuid())
+  name                 String
+  description          String
+  category             String
+  shortTagline         String
+  requiredIntegrations Json
+  creatorId            String?
+  version              String
+  isPublished          Boolean  @default(false)
+  createdAt            DateTime @default(now())
+
+  creator              User?    @relation(fields: [creatorId], references: [id], onDelete: SetNull)
+  installs             InstalledAgent[]
+  definitions          AgentDefinition[]
+
+  @@index([isPublished])
+  @@index([creatorId])
+}
+
+model AgentDefinition {
+  id           String   @id @default(uuid())
+  agentId      String
+  version      String
+  goal         String
+  triggers     Json
+  tools        Json
+  constraints  Json
+  outputSchema Json
+  createdAt    DateTime @default(now())
+
+  agent        AgentCatalog @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  executions   AgentExecution[]
+
+  @@unique([agentId, version])
+  @@index([agentId])
+  @@index([createdAt])
+}
+
+enum OAuthType {
+  oauth2
+  apiKey
+}
+
+model IntegrationProvider {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  displayName String
+  oauthType   OAuthType
+  scopes      Json
+  createdAt   DateTime @default(now())
+
+  userIntegrations UserIntegration[]
+  agentGrants      AgentIntegrationGrant[]
+}
+
+model UserIntegration {
+  id              String   @id @default(uuid())
+  userId          String
+  providerKey     String
+  accessTokenEnc  String
+  refreshTokenEnc String?
+  scopesGranted   Json
+  connectedAt     DateTime @default(now())
+  revokedAt       DateTime?
+
+  user            User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider        IntegrationProvider  @relation(fields: [providerKey], references: [key], onDelete: Restrict)
+
+  @@unique([userId, providerKey])
+  @@index([userId])
+  @@index([providerKey])
+}
+
+model AgentIntegrationGrant {
+  id               String   @id @default(uuid())
+  installedAgentId String
+  providerKey      String
+  scopesUsed       Json
+  grantedAt        DateTime @default(now())
+
+  installedAgent   InstalledAgent       @relation(fields: [installedAgentId], references: [id], onDelete: Cascade)
+  provider         IntegrationProvider  @relation(fields: [providerKey], references: [key], onDelete: Restrict)
+
+  @@unique([installedAgentId, providerKey])
+  @@index([installedAgentId])
+  @@index([providerKey])
+}
+
+enum ExecutionStatus {
+  pending
+  running
+  succeeded
+  failed
+}
+
+enum ExecutionTriggerType {
+  manual
+}
+
+model AgentExecution {
+  id                String               @id @default(uuid())
+  installedAgentId  String
+  agentDefinitionId String
+  status            ExecutionStatus
+  triggerType       ExecutionTriggerType
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  error             String?
+  output            Json?
+  logs              Json
+
+  installedAgent    InstalledAgent       @relation(fields: [installedAgentId], references: [id], onDelete: Cascade)
+  agentDefinition   AgentDefinition      @relation(fields: [agentDefinitionId], references: [id], onDelete: Restrict)
+  memoryWrites      ExecutionMemoryWrite[]
+
+  @@index([installedAgentId])
+  @@index([agentDefinitionId])
+  @@index([status])
+  @@index([startedAt])
+}
+
+model AgentMemory {
+  id               String        @id @default(uuid())
+  installedAgentId String
+  key              String
+  value            Json
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  installedAgent   InstalledAgent @relation(fields: [installedAgentId], references: [id], onDelete: Cascade)
+
+  @@unique([installedAgentId, key])
+  @@index([installedAgentId])
+}
+
+model ExecutionMemoryWrite {
+  id               String        @id @default(uuid())
+  executionId      String
+  installedAgentId String
+  key              String
+  value            Json
+  writtenAt        DateTime      @default(now())
+
+  execution        AgentExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  installedAgent   InstalledAgent @relation(fields: [installedAgentId], references: [id], onDelete: Cascade)
+
+  @@index([executionId])
+  @@index([installedAgentId])
+  @@index([writtenAt])
+}
+
+model InstalledAgent {
+  id          String               @id @default(uuid())
+  userId      String
+  agentId     String
+  status      InstalledAgentStatus @default(installed)
+  installedAt DateTime             @default(now())
+
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // IMPORTANT (Layer 2+): never cascade-delete InstalledAgent rows if an AgentCatalog entry is deleted.
+  // If we later "unpublish" an agent, installs must remain for audit/billing/history.
+  agent       AgentCatalog         @relation(fields: [agentId], references: [id], onDelete: Restrict)
+
+  integrationGrants AgentIntegrationGrant[]
+  executions        AgentExecution[]
+  memory            AgentMemory[]
+  memoryWrites      ExecutionMemoryWrite[]
+
+  @@unique([userId, agentId])
+  @@index([userId])
+  @@index([agentId])
+}
+
+model Session {
+  id               String   @id @default(uuid())
+  userId           String
+  refreshTokenHash String
+  createdAt        DateTime @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  ip               String?
+  userAgent        String?
+
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model MagicLink {
+  id         String   @id @default(uuid())
+  email      String
+  tokenHash  String
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  consumedAt DateTime?
+
+  @@index([email])
+  @@index([expiresAt])
+}
