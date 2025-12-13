@@ -18,11 +18,13 @@
       .font-mono {
         font-family: 'Space Mono', monospace;
       }
-      /* Custom Scrollbar to hide it for the aesthetic but keep functionality */
+      /* Custom Scrollbar */
       ::-webkit-scrollbar {
         width: 0px;
         background: transparent;
       }
+      
+      /* GLOBAL ANIMATIONS */
       .scanlines {
         background: linear-gradient(
           to bottom,
@@ -33,7 +35,14 @@
         );
         background-size: 100% 4px;
         pointer-events: none;
+        animation: scrollScanlines 10s linear infinite;
       }
+      
+      @keyframes scrollScanlines {
+        0% { background-position: 0 0; }
+        100% { background-position: 0 100%; }
+      }
+
       .noise {
         position: fixed;
         top: 0;
@@ -42,17 +51,48 @@
         height: 100%;
         pointer-events: none;
         z-index: 9999;
-        opacity: 0.03;
+        opacity: 0.04;
         background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='1'/%3E%3C/svg%3E");
       }
-      .crt-flicker {
-        animation: flicker 0.15s infinite;
+
+      /* Glitch Text Effect */
+      .glitch-hover:hover {
+        animation: glitch-anim 0.3s infinite;
       }
-      @keyframes flicker {
-        0% { opacity: 0.97; }
-        50% { opacity: 1; }
-        100% { opacity: 0.98; }
+
+      @keyframes glitch-anim {
+        0% { transform: translate(0) }
+        20% { transform: translate(-2px, 2px) }
+        40% { transform: translate(-2px, -2px) }
+        60% { transform: translate(2px, 2px) }
+        80% { transform: translate(2px, -2px) }
+        100% { transform: translate(0) }
       }
+
+      /* Reveal Animation Classes */
+      .reveal-text {
+        animation: revealText 1.5s cubic-bezier(0.77, 0, 0.175, 1) forwards;
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      
+      @keyframes revealText {
+        0% { opacity: 0; transform: translateY(40px); filter: blur(10px); }
+        100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+      }
+
+      .delay-100 { animation-delay: 0.1s; }
+      .delay-200 { animation-delay: 0.2s; }
+      .delay-300 { animation-delay: 0.3s; }
+      .delay-500 { animation-delay: 0.5s; }
+      .delay-1000 { animation-delay: 1s; }
+
+      /* Moving Grid Background */
+      @keyframes moveGrid {
+        0% { transform: perspective(500px) rotateX(60deg) translateY(0); }
+        100% { transform: perspective(500px) rotateX(60deg) translateY(24px); }
+      }
+
     </style>
     <script>
       tailwind.config = {
@@ -71,6 +111,9 @@
             fontFamily: {
               display: ['Chakra Petch', 'sans-serif'],
               mono: ['Space Mono', 'monospace'],
+            },
+            animation: {
+              'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
             }
           }
         }
@@ -91,6 +134,5 @@
   <body>
     <div id="root"></div>
     <div class="noise"></div>
-    <script type="module" src="/index.tsx"></script>
   </body>
 </html>

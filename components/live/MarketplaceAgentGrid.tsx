@@ -4,10 +4,30 @@ import { Loader2, AlertCircle } from 'lucide-react';
 import { API } from '../../utils/api';
 import AgentCard from '../AgentCard';
 import { Agent } from '../../types';
+import { AGENTS as MOCK_AGENTS } from '../../constants';
 
 interface MarketplaceAgentGridLiveProps {
   category: string;
   onInstall: (agentId: string) => void;
+}
+
+function mapCatalogAgentToUiAgent(a: any): Agent {
+  // Prefer keeping your existing UI metadata (pricing, installs, color, etc.) by matching on name.
+  const match = MOCK_AGENTS.find((m) => m.name === a?.name);
+
+  return {
+    id: String(a?.id ?? match?.id ?? ''),
+    name: String(a?.name ?? match?.name ?? 'Unknown'),
+    role: String(match?.role ?? a?.short_tagline ?? a?.description ?? 'Autonomous Worker'),
+    category: (match?.category ?? a?.category ?? 'DEV') as any,
+    pricing: String(match?.pricing ?? '—'),
+    installs: String(match?.installs ?? '—'),
+    description: String(match?.description ?? a?.description ?? ''),
+    color: (match?.color ?? 'green') as any,
+    verified: Boolean(match?.verified ?? true),
+    capabilities: match?.capabilities ?? [],
+    integrations: match?.integrations ?? []
+  };
 }
 
 const MarketplaceAgentGridLive: React.FC<MarketplaceAgentGridLiveProps> = ({ category, onInstall }) => {
@@ -18,14 +38,13 @@ const MarketplaceAgentGridLive: React.FC<MarketplaceAgentGridLiveProps> = ({ cat
   useEffect(() => {
     const fetchAgents = async () => {
       setLoading(true);
+      setError('');
       try {
         const res = await API.get('/agents');
         if (res.ok) {
           const data = await res.json();
-          // Map backend data to frontend Agent type if necessary
-          // Assuming backend returns array of objects compatible with Agent interface
-          // You might need a mapper here depending on strict backend response
-          setAgents(data);
+          const list = Array.isArray(data) ? data : data?.agents;
+          setAgents(Array.isArray(list) ? list.map(mapCatalogAgentToUiAgent) : []);
         } else {
           setError('Failed to load marketplace catalog.');
         }

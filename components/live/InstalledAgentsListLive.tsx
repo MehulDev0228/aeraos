@@ -16,15 +16,17 @@ const InstalledAgentsListLive: React.FC<InstalledAgentsListLiveProps> = ({ onRun
 
   const fetchInstalled = async () => {
     try {
-        const res = await API.get('/me/agents');
-        if (res.ok) {
-            const data = await res.json();
-            setInstalledAgents(data);
-        }
-    } catch(e) {
-        console.error(e);
+      const res = await API.get('/me/agents');
+      if (res.ok) {
+        const data = await res.json();
+        // Backend shape: { installed_agents: [...] }
+        const list = Array.isArray(data) ? data : data?.installed_agents;
+        setInstalledAgents(Array.isArray(list) ? list : []);
+      }
+    } catch (e) {
+      console.error(e);
     } finally {
-        setLoading(false);
+      setLoading(false);
     }
   };
 
@@ -59,7 +61,7 @@ const InstalledAgentsListLive: React.FC<InstalledAgentsListLiveProps> = ({ onRun
         ) : (
             <div className="grid grid-cols-1 gap-4">
                 {installedAgents.map((agent) => (
-                    <div key={agent.id} className="bg-[#0A0A0A] p-5 rounded-lg border border-white/10 hover:border-white/30 transition-all flex flex-col gap-4">
+                    <div key={agent.installed_agent_id ?? agent.id} className="bg-[#0A0A0A] p-5 rounded-lg border border-white/10 hover:border-white/30 transition-all flex flex-col gap-4">
                         {/* Top Row: Info */}
                         <div className="flex justify-between items-start">
                              <div className="flex items-center gap-4">
@@ -67,22 +69,22 @@ const InstalledAgentsListLive: React.FC<InstalledAgentsListLiveProps> = ({ onRun
                                     <Bot className="w-5 h-5 text-aera-green" />
                                 </div>
                                 <div>
-                                    <div className="font-bold text-base text-white">{agent.agent_definition?.name || 'Unknown Agent'}</div>
-                                    <div className="text-xs text-white/40 font-mono">ID: {agent.id.slice(0,8)}</div>
+                                    <div className="font-bold text-base text-white">{agent.agent?.name || agent.agent_definition?.name || 'Unknown Agent'}</div>
+                                    <div className="text-xs text-white/40 font-mono">ID: {(agent.installed_agent_id ?? agent.id).slice(0,8)}</div>
                                 </div>
                              </div>
                              
                              <div className="flex items-center gap-2">
                                 <RunAgentButtonLive 
-                                    installedAgentId={agent.id} 
-                                    onStarted={() => { if(onRun) onRun(agent.id); }}
+                                    installedAgentId={agent.installed_agent_id ?? agent.id} 
+                                    onStarted={() => { if(onRun) onRun(agent.installed_agent_id ?? agent.id); }}
                                 />
                              </div>
                         </div>
 
                         {/* Integration Status Panel */}
                         <div className="border-t border-white/5 pt-4">
-                            <IntegrationRequirementsPanel installedAgentId={agent.id} />
+                            <IntegrationRequirementsPanel installedAgentId={agent.installed_agent_id ?? agent.id} />
                         </div>
                     </div>
                 ))}

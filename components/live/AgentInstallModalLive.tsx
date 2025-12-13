@@ -21,10 +21,12 @@ const AgentInstallModalLive: React.FC<AgentInstallModalLiveProps> = ({ agentId, 
     if (open && agentId) {
       setLoading(true);
       API.get(`/agents/${agentId}`)
-        .then(res => res.json())
-        .then(data => {
-            setAgent(data);
-            setLoading(false);
+        .then(async (res) => {
+          if (!res.ok) throw new Error('Failed');
+          const data = await res.json();
+          // Backend shape: { agent: {...} }
+          setAgent(data?.agent ?? data);
+          setLoading(false);
         })
         .catch(() => setLoading(false));
     }

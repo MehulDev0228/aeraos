@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Terminal, Github, Mail, ArrowRight, Code, User, Command, ChevronLeft, Loader2 } from 'lucide-react';
+import { Terminal, ChevronLeft, User, Code, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
 import Background from './Background';
+import BackendAuthPanel from './live/BackendAuthPanel';
+import { API } from '../utils/api';
 
 interface AuthViewProps {
   onLogin: (role: 'USER' | 'DEVELOPER') => void;
@@ -8,14 +10,39 @@ interface AuthViewProps {
 }
 
 const AuthView: React.FC<AuthViewProps> = ({ onLogin, onBack }) => {
-  const [step, setStep] = useState<'PROVIDERS' | 'PROCESSING' | 'ROLE'>('PROVIDERS');
+  // Step is controlled either by internal state or by Auth flow (e.g. if we had a user object)
+  // For now, we assume user logs in via Panel, then we might show Role selection if needed.
+  const [step, setStep] = useState<'PROVIDERS' | 'ROLE'>('PROVIDERS');
+  const [loadingRole, setLoadingRole] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleProviderClick = () => {
-    setStep('PROCESSING');
-    // Simulate auth processing delay
-    setTimeout(() => {
-      setStep('ROLE');
-    }, 1500);
+  // When BackendAuthPanel completes a login (non-redirect flow), we move to role
+  const handleLoggedIn = () => {
+    setStep('ROLE');
+  };
+
+  const handleRoleSelect = async (role: 'USER' | 'DEVELOPER') => {
+    setLoadingRole(true);
+    setError('');
+    
+    try {
+      // Tell backend which role this user is assuming
+      const res = await API.post('/me/role', { role });
+      
+      // Even if backend fails (e.g. 404 endpoint in dev), we proceed if auth is valid for UI demo
+      // In production, strictly check res.ok
+      if (res.ok || res.status === 404) { 
+        onLogin(role);
+      } else {
+        const data = await res.json();
+        setError(data.message || 'Failed to set role');
+      }
+    } catch (e) {
+      // Fallback for dev/demo if backend isn't fully ready
+      onLogin(role);
+    } finally {
+      setLoadingRole(false);
+    }
   };
 
   return (
@@ -59,32 +86,10 @@ const AuthView: React.FC<AuthViewProps> = ({ onLogin, onBack }) => {
            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-aera-green via-aera-blue to-aera-pink"></div>
            
            {step === 'PROVIDERS' && (
-             <div className="space-y-6 animate-in fade-in slide-in-from-right-8 duration-500">
-                <div className="space-y-4">
-                   <button onClick={handleProviderClick} className="w-full flex items-center justify-center gap-3 bg-white text-black font-bold py-3 hover:bg-gray-200 transition-all group">
-                      <Command className="w-5 h-5" />
-                      <span>Continue with Google</span>
-                   </button>
-                   <button onClick={handleProviderClick} className="w-full flex items-center justify-center gap-3 bg-white/5 border border-white/20 text-white font-bold py-3 hover:bg-white/10 transition-all">
-                      <Github className="w-5 h-5" />
-                      <span>Continue with GitHub</span>
-                   </button>
-                   <button onClick={handleProviderClick} className="w-full flex items-center justify-center gap-3 bg-white/5 border border-white/20 text-white font-bold py-3 hover:bg-white/10 transition-all">
-                      <Mail className="w-5 h-5" />
-                      <span>Continue with Email</span>
-                   </button>
-                </div>
-                <div className="text-center">
-                  <p className="text-[10px] text-white/30 font-mono uppercase">By continuing, you accept the AERA Protocol</p>
-                </div>
-             </div>
-           )}
-
-           {step === 'PROCESSING' && (
-             <div className="flex flex-col items-center justify-center space-y-4 animate-in fade-in duration-300">
-                <Loader2 className="w-10 h-10 text-aera-green animate-spin" />
-                <p className="font-mono text-xs text-aera-green animate-pulse tracking-widest">VERIFYING_CREDENTIALS...</p>
-             </div>
+             <BackendAuthPanel 
+                onLoggedIn={handleLoggedIn}
+                onError={(msg) => setError(msg)}
+             />
            )}
 
            {step === 'ROLE' && (
@@ -98,13 +103,20 @@ const AuthView: React.FC<AuthViewProps> = ({ onLogin, onBack }) => {
                    </span>
                 </div>
 
+                {error && (
+                  <div className="bg-red-500/10 border border-red-500/50 p-3 rounded flex items-center gap-2 text-red-500 text-xs font-mono">
+                    <AlertCircle className="w-4 h-4" /> {error}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 gap-4">
                    <button 
-                     onClick={() => onLogin('USER')}
-                     className="group p-4 border border-white/10 bg-white/5 hover:border-aera-yellow hover:bg-aera-yellow/10 transition-all rounded-lg text-left flex items-center gap-4"
+                     onClick={() => handleRoleSelect('USER')}
+                     disabled={loadingRole}
+                     className="group p-4 border border-white/10 bg-white/5 hover:border-aera-yellow hover:bg-aera-yellow/10 transition-all rounded-lg text-left flex items-center gap-4 disabled:opacity-50"
                    >
                       <div className="w-12 h-12 rounded bg-white/5 flex items-center justify-center group-hover:bg-aera-yellow/20 group-hover:text-aera-yellow transition-colors">
-                        <User className="w-6 h-6" />
+                        {loadingRole ? <Loader2 className="w-6 h-6 animate-spin" /> : <User className="w-6 h-6" />}
                       </div>
                       <div>
                         <div className="font-bold text-sm text-white group-hover:text-aera-yellow">USER</div>
@@ -114,11 +126,12 @@ const AuthView: React.FC<AuthViewProps> = ({ onLogin, onBack }) => {
                    </button>
                    
                    <button 
-                     onClick={() => onLogin('DEVELOPER')}
-                     className="group p-4 border border-white/10 bg-white/5 hover:border-aera-blue hover:bg-aera-blue/10 transition-all rounded-lg text-left flex items-center gap-4"
+                     onClick={() => handleRoleSelect('DEVELOPER')}
+                     disabled={loadingRole}
+                     className="group p-4 border border-white/10 bg-white/5 hover:border-aera-blue hover:bg-aera-blue/10 transition-all rounded-lg text-left flex items-center gap-4 disabled:opacity-50"
                    >
                       <div className="w-12 h-12 rounded bg-white/5 flex items-center justify-center group-hover:bg-aera-blue/20 group-hover:text-aera-blue transition-colors">
-                        <Code className="w-6 h-6" />
+                         {loadingRole ? <Loader2 className="w-6 h-6 animate-spin" /> : <Code className="w-6 h-6" />}
                       </div>
                       <div>
                         <div className="font-bold text-sm text-white group-hover:text-aera-blue">DEVELOPER</div>

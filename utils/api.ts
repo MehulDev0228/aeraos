@@ -9,9 +9,9 @@ interface RequestOptions extends RequestInit {
 
 async function apiFetch(endpoint: string, options: RequestOptions = {}) {
   const token = getAccessToken();
-  const headers = {
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...options.headers,
+    ...(options.headers ?? {})
   };
 
   if (token) {

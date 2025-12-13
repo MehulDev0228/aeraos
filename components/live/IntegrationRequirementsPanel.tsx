@@ -14,14 +14,26 @@ const IntegrationRequirementsPanel: React.FC<IntegrationRequirementsPanelProps> 
 
   const fetchRequirements = async () => {
     try {
-        const res = await API.get(`/me/agents/${installedAgentId}/integrations`);
-        if (res.ok) {
-            setRequirements(await res.json());
-        }
+      const res = await API.get(`/me/agents/${installedAgentId}/integrations`);
+      if (res.ok) {
+        const data = await res.json();
+        // Backend shape: { required_integrations: [...] }
+        const list = Array.isArray(data) ? data : data?.required_integrations;
+        const normalized = Array.isArray(list)
+          ? list.map((r: any) => {
+              const needs = !r.connected || (Array.isArray(r.missing_scopes) && r.missing_scopes.length > 0) || r.granted_to_agent === false;
+              return {
+                provider: String(r.provider_key ?? r.provider ?? ''),
+                connected: !needs
+              };
+            })
+          : [];
+        setRequirements(normalized);
+      }
     } catch (e) {
-        console.error(e);
+      console.error(e);
     } finally {
-        setLoading(false);
+      setLoading(false);
     }
   };
 
